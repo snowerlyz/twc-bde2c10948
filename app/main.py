@@ -250,6 +250,13 @@ def analyze(prog=None):
     if prog:
         prog.set(msg="評估期貨")
     fut = evaluate_futures(D, mkt, score_of, close_of)
+    # 期貨人格競賽（三種人格只交易微型臺指期貨；和其他帳戶分開，db/farena.json）
+    try:
+        import farena as _fa
+        importlib.reload(_fa)
+        _fa.run(D, res, mkt["horizons"]["short"]["score"])
+    except Exception as e:
+        log("期貨人格競賽失敗：%s\n%s" % (e, traceback.format_exc()))
 
     # ---- 寫出結果
     if prog:

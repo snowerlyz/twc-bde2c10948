@@ -2800,17 +2800,18 @@ function arDaily(ps, all) {
     </tbody></table></div>${days.length > T.length ? `<p style="padding:10px 18px"><button class="btn sm" id="ardlall">顯示全部 ${days.length} 天</button></p>` : ""}`;
 }
 async function vArena(tok) {
-  const [R, WR] = await Promise.all([api("arena", { fresh: true }).catch(() => null), api("warena", { fresh: true }).catch(() => null)]);
+  const [R, WR, FR] = await Promise.all(["arena", "warena", "farena"].map((k) => api(k, { fresh: true }).catch(() => null)));
   if (tok !== routeToken) return;
   if (!R || !R.p) { view.innerHTML = `<h1 class="grad">人格競賽</h1><div class="card empty"><h2>準備中</h2><p>下次收盤後資料更新時，六個人格就會開戶並送出第一批委託。</p></div>`; return; }
   const dt = (s) => s ? esc(s.slice(5).replace("-", "/")) : "—";
   const stk = (c, n) => `<a href="#/stock/${c}"><b>${esc(n)}</b></a><br><span class="muted small">${esc(c)}</span>`;
   // 權證：顯示權證名稱，連到它的股票
   const wtk = (x) => `<b>${esc(x.n)}</b><br><span class="muted small">${x.t === "P" ? '<span class="down">認售</span>' : '<span class="up">認購</span>'}・<a href="#/stock/${x.u}">${esc(x.un || x.u)}</a></span>`;
-  const psOf = (k) => k === "wt" ? ((WR && WR.p) || []) : R.p.filter((p) => p.kind === k);
+  const ftk = (x) => `<b>${esc(x.n)}</b><br><span class="muted small">${esc(x.d || x.dir || "")}</span>`;
+  const psOf = (k) => k === "wt" ? ((WR && WR.p) || []) : k === "ft" ? ((FR && FR.p) || []) : R.p.filter((p) => p.kind === k);
   view.innerHTML = `<h1 class="grad">人格競賽</h1>
-  <p class="lead">當沖、短線、權證各有<b>三個個性不同的模擬交易員</b>，各 100 萬元，照自己固定的做法自動下單、互相比成績。三種典型是「<b>照模型、只做最有把握的幾檔</b>」「<b>追強勢</b>」「<b>買跌深</b>」，用來長期觀察哪一種做法在台股比較有效。權證組只買賣權證，挑股方法和股票組對應，用來看「同一種做法用權證放大槓桿」是加分還是扣分。和「機器人模擬」的兩個帳戶完全分開。</p>
-  <div class="section filters"><div class="seg" id="artab"><button data-k="dt">當沖</button><button data-k="st">短線</button><button data-k="wt">權證</button></div></div>
+  <p class="lead">當沖、短線、權證、期貨各有<b>三個個性不同的模擬交易員</b>，各 100 萬元，照自己固定的做法自動下單、互相比成績。三種典型是「<b>照模型、只做最有把握的幾檔</b>」「<b>追強勢</b>」「<b>買跌深</b>」，用來長期觀察哪一種做法在台股比較有效。權證組只買賣權證、期貨組只交易微型臺指期貨，做法和股票組對應，用來看「同一種想法換成有槓桿的商品」是加分還是扣分。和「機器人模擬」的兩個帳戶完全分開。</p>
+  <div class="section filters"><div class="seg" id="artab"><button data-k="dt">當沖</button><button data-k="st">短線</button><button data-k="wt">權證</button><button data-k="ft">期貨</button></div></div>
   <div id="arbody"></div>
   <details class="card more-info section"><summary>比賽規則</summary><ul>
     <li>每個人格的做法在開戶前就定好，<b>之後不為了成績改規則</b>，這樣比出來的結果才有參考價值。</li>
@@ -2818,23 +2819,26 @@ async function vArena(tok) {
     <li>成交方式、費用、公平性和「機器人模擬」完全一樣：委託在收盤後決定、隔天開盤後不改；開盤價／收盤價用集合競價撮合，漲停買不到、跌停賣不掉；手續費 0.1425% × 6 折、證交稅 一般 0.3%／當沖 0.15%。</li>
     <li>只挑 20 天平均每天成交 1 億元以上、股價 10 元以上的股票，不買 ETF 與處置股。</li>
     ${WR && WR.common ? `<li><b>權證組</b>（${dayFull(WR.start)} 開賽）：權證只有收盤行情，所以只做「收盤後決定、下一個交易日收盤成交、抱幾天」的短線，不做當沖。</li>${WR.common.map((x) => `<li>${esc(x)}</li>`).join("")}` : ""}
+    ${FR && FR.common ? `<li><b>期貨組</b>（${dayFull(FR.start)} 開賽）：三個人格都只交易微型臺指期貨，可以做多也可以做空。</li>${FR.common.map((x) => `<li>${esc(x)}</li>`).join("")}` : ""}
   </ul></details>
   <p class="disclaimer">這是模擬成績，不是投資建議；真實下單會有滑價、排隊買不到等差異。樣本少時成績起伏很大，請看長期。</p>`;
   const draw = () => {
     $$("#artab button").forEach((b) => b.classList.toggle("on", b.dataset.k === arKind));
-    const isWt = arKind === "wt", ps = psOf(arKind), isDt = arKind === "dt", G = isWt ? WR : R;
-    if (!ps.length) { $("#arbody").innerHTML = `<div class="card empty section"><h2>權證組準備中</h2><p>下次收盤後資料更新時，三個權證人格就會開戶並送出第一批委託。</p></div>`; return; }
-    const itm = (x) => isWt ? wtk(x) : stk(x.c, x.n);
+    const isWt = arKind === "wt", isFt = arKind === "ft", ps = psOf(arKind), isDt = arKind === "dt", G = isWt ? WR : isFt ? FR : R;
+    const KN = { dt: "當沖", st: "短線", wt: "權證", ft: "期貨" }[arKind];
+    if (!ps.length) { $("#arbody").innerHTML = `<div class="card empty section"><h2>${KN}組準備中</h2><p>下次收盤後資料更新時，三個${KN}人格就會開戶並送出第一批委託。</p></div>`; return; }
+    const itm = (x) => isWt ? wtk(x) : isFt ? ftk(x) : stk(x.c, x.n);
+    const IT = isWt ? "權證" : isFt ? "商品" : "股票";
     const rank = ps.map((p, i) => [p, i]).sort((a, b) => b[0].stats.ret - a[0].stats.ret);
     const board = `<div class="tbl-wrap"><table class="tbl ar-lead"><thead><tr><th>名次</th><th style="text-align:left">人格</th><th>總資產</th><th>累計報酬</th><th>比加權指數</th><th>今天</th><th>交易筆數</th><th>最大回落</th></tr></thead><tbody>
-      ${rank.map(([p, i], k) => { const s = p.stats, vs = s.bench != null ? s.ret - s.bench : null; return `<tr><td>${k + 1}</td><td class="txt"><span class="ar-dot" style="background:${AR_COL[i]}"></span><b>${esc(p.name)}</b><br><span class="muted small">${esc(p.style)}・每天最多 ${p.max} 檔</span></td>
+      ${rank.map(([p, i], k) => { const s = p.stats, vs = s.bench != null ? s.ret - s.bench : null; return `<tr><td>${k + 1}</td><td class="txt"><span class="ar-dot" style="background:${AR_COL[i]}"></span><b>${esc(p.name)}</b><br><span class="muted small">${esc(p.style)}${isFt ? "・微型臺指" : `・每天最多 ${p.max} 檔`}</span></td>
         <td>${money(s.equity)}</td><td>${pcS(s.ret)}</td><td>${vs == null ? "—" : pcS(vs)}</td><td>${s.today_n ? `${smoney(s.today_pnl)}<br><span class="muted small">${s.today_n} 筆</span>` : '<span class="muted">—</span>'}</td>
         <td>${s.n}${s.win != null ? `<br><span class="muted small">賺錢 ${pctTxt(s.win)}</span>` : ""}</td><td>${pcS(s.mdd)}</td></tr>`; }).join("")}</tbody></table></div>`;
     const card = (p, i) => {
       const rv = p.rev || [], s = p.stats;
-      const pend = p.pending.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>${isWt ? "權證" : "股票"}</th><th>動作</th><th style="text-align:left">為什麼</th></tr></thead><tbody>${p.pending.map((o) => `<tr><td>${itm(o)}</td><td>${o.side === "B" ? '<span class="up">買進</span>' : `<span class="down">${isDt ? "先賣" : "賣出"}</span>`}</td><td class="txt">${esc(o.why || "")}<br><span class="muted small">${esc(o.plan || "")}</span></td></tr>`).join("")}</tbody></table></div>` : `<p class="note">${isDt ? "下一個交易日沒有符合條件的股票，整天空手。" : "下一個交易日沒有委託。"}</p>`;
-      const pos = !isDt ? (p.pos.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>${isWt ? "權證" : "股票"}</th><th>買進價</th><th>${isWt ? "買價" : "現價"}</th><th>未實現</th><th>已抱</th></tr></thead><tbody>${p.pos.map((x) => `<tr><td>${itm(x)}</td><td>${fmtPx(x.px)}</td><td>${fmtPx(x.last)}</td><td>${smoney(x.upnl)}<br>${pcS(x.uret)}</td><td>${x.held} 天${isWt && x.days_left != null ? `<br><span class="muted small">剩 ${x.days_left} 天到期</span>` : ""}${x.sell ? `<br><span class="down small">${esc(x.sell)}</span>` : ""}</td></tr>`).join("")}</tbody></table></div>` : '<p class="note">目前沒有持股。</p>') : "";
-      const trades = p.trades.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>${isWt ? "權證" : "股票"}</th><th>進場</th><th>出場</th><th>損益</th></tr></thead><tbody>${p.trades.slice(0, 15).map((t) => `<tr><td>${itm(t)}${isWt ? "" : `<br><span class="muted small">${esc(t.dir)}</span>`}</td><td>${dt(t.in_at)}<br>${fmtPx(t.in_px)}</td><td>${dt(t.out_at)}<br>${fmtPx(t.out_px)}</td><td>${smoney(t.pnl)}<br>${pcS(t.ret)}</td></tr>`).join("")}</tbody></table></div>` : '<p class="note">還沒有完成的交易。</p>';
+      const pend = p.pending.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>${IT}</th><th>動作</th><th style="text-align:left">為什麼</th></tr></thead><tbody>${p.pending.map((o) => `<tr><td>${itm(o)}</td><td>${isFt ? `<span class="${o.tgt > 0 ? "up" : o.tgt < 0 ? "down" : "muted"}">${o.tgt > 0 ? "做多" : o.tgt < 0 ? "做空" : "空手"}</span>` : o.side === "B" ? '<span class="up">買進</span>' : `<span class="down">${isDt ? "先賣" : "賣出"}</span>`}</td><td class="txt">${esc(o.why || "")}<br><span class="muted small">${esc(o.plan || "")}</span></td></tr>`).join("")}</tbody></table></div>` : `<p class="note">${isDt ? "下一個交易日沒有符合條件的股票，整天空手。" : "下一個交易日沒有委託。"}</p>`;
+      const pos = !isDt ? (p.pos.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>${IT}</th><th>${isFt ? "進場價" : "買進價"}</th><th>${isWt ? "買價" : isFt ? "結算價" : "現價"}</th><th>未實現</th><th>${isFt ? "進場" : "已抱"}</th></tr></thead><tbody>${p.pos.map((x) => `<tr><td>${itm(x)}</td><td>${fmtPx(x.px)}</td><td>${fmtPx(x.last)}</td><td>${smoney(x.upnl)}<br>${pcS(x.uret)}</td><td>${isFt ? dt(x.at) : `${x.held} 天`}${isWt && x.days_left != null ? `<br><span class="muted small">剩 ${x.days_left} 天到期</span>` : ""}${x.sell ? `<br><span class="down small">${esc(x.sell)}</span>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<p class="note">${isFt ? "目前空手。" : "目前沒有持股。"}</p>`) : "";
+      const trades = p.trades.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>${IT}</th><th>進場</th><th>出場</th><th>損益</th></tr></thead><tbody>${p.trades.slice(0, 15).map((t) => `<tr><td>${itm(t)}${isWt || isFt ? "" : `<br><span class="muted small">${esc(t.dir)}</span>`}</td><td>${dt(t.in_at)}<br>${fmtPx(t.in_px)}</td><td>${dt(t.out_at)}<br>${fmtPx(t.out_px)}</td><td>${smoney(t.pnl)}<br>${pcS(t.ret)}</td></tr>`).join("")}</tbody></table></div>` : '<p class="note">還沒有完成的交易。</p>';
       const revHtml = (r) => `<div class="ar-rev"><div class="ar-rh">${esc(r.week.replace("-W", " 年第 "))} 週・整理到 ${dayStr(r.upto)}</div><ul>${r.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></div>`;
       return `<section class="card ar-card"><h3><span class="ar-dot" style="background:${AR_COL[i]}"></span>${esc(p.name)} <span class="muted small">${esc(p.style)}</span></h3>
         <p class="ar-line">${esc(p.line)}</p>
@@ -2843,12 +2847,12 @@ async function vArena(tok) {
         ${rv.length ? revHtml(rv[0]) : `<div class="ar-rev"><ul><li>我的做法：${esc(p.line)}。</li><li>${dayFull(p.start)} 開戶，第一週結束後會整理第一篇。</li></ul></div>`}
         <details class="more-info"><summary>我的規則</summary><ul>${p.rules.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>
         <details class="more-info"><summary>下一個交易日的委託（${p.pending.length}）</summary>${pend}</details>
-        ${isDt ? "" : `<details class="more-info"><summary>目前庫存（${p.pos.length}）</summary>${pos}</details>`}
+        ${isDt || (isFt && p.mode === "dt") ? "" : `<details class="more-info"><summary>${isFt ? "目前部位" : "目前庫存"}（${p.pos.length}）</summary>${pos}</details>`}
         <details class="more-info"><summary>交易紀錄（${p.trades.length}）</summary>${trades}</details>
         ${rv.length > 1 ? `<details class="more-info"><summary>以前的策略整理（${rv.length - 1}）</summary>${rv.slice(1).map(revHtml).join("")}</details>` : ""}
       </section>`;
     };
-    $("#arbody").innerHTML = `<section class="card section"><div class="card-h"><h2>${isDt ? "當沖" : isWt ? "權證" : "短線"}排行榜</h2><span class="note">結算到 ${dayFull(G.day)}・${dayFull(G.start)} 開賽</span></div>
+    $("#arbody").innerHTML = `<section class="card section"><div class="card-h"><h2>${KN}排行榜</h2><span class="note">結算到 ${dayFull(G.day)}・${dayFull(G.start)} 開賽</span></div>
       ${board}<div id="archart" style="margin-top:12px"></div></section>
       <details class="card flush section" open><summary style="padding:14px 18px"><b>每日收益</b>（三個人格每天收盤結算的損益）</summary><div id="ardl">${arDaily(ps, false)}</div></details>
       <div class="ar-grid section">${ps.map(card).join("")}</div>`;
