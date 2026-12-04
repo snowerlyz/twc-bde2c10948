@@ -240,6 +240,13 @@ def analyze(prog=None):
     if prog:
         prog.set(msg="評估權證")
     wmap, wpicks = evaluate_warrants(D.days[-1], hv_of, score_of, name_to_code)
+    # 權證人格競賽（三種人格只買賣權證；和股票人格競賽、機器人分開，db/warena.json）
+    try:
+        import warena as _wa
+        importlib.reload(_wa)
+        _wa.run(D, res, stocks, wmap)
+    except Exception as e:
+        log("權證人格競賽失敗：%s\n%s" % (e, traceback.format_exc()))
     if prog:
         prog.set(msg="評估期貨")
     fut = evaluate_futures(D, mkt, score_of, close_of)
