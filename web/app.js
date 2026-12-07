@@ -2660,11 +2660,12 @@ async function vRobot(tok) {
   const tm = R.st_timing ? R.st_timing.split("_") : ["open", "close"];
   const KT = { open: "開盤價", close: "收盤價" };
   view.innerHTML = `<h1 class="grad">機器人模擬下單</h1>
-  <p class="lead">兩個各 <b>100 萬元</b>的模擬帳戶，完全照程式的評分<b>自動</b>挑股票、決定時機、下單，不動到真的錢。從 ${dayFull(R.start)} 開始，每個交易日收盤後結算一次；盤中可在下方「今天盤中」看即時試算的買賣情況。</p>
+  <p class="lead">兩個各 <b>100 萬元</b>的模擬帳戶，完全照程式的評分<b>自動</b>挑股票、決定時機、下單，不動到真的錢。<b>目標是投資報酬率最高</b>：規則會持續優化，但改之前都要先回測證明扣掉成本後更賺、風險沒有明顯變大才上線；帳戶不重設。從 ${dayFull(R.start)} 開始，每個交易日收盤後結算一次；盤中可在下方「今天盤中」看即時試算的買賣情況。</p>
   <div class="section filters"><div class="seg" id="rbtab"><button data-a="dt">當沖帳戶</button><button data-a="st">短線帳戶</button></div></div>
   <div id="rbbody"></div>
   <details class="card more-info section"><summary>機器人怎麼下單</summary>
     <ul>
+      ${(R.changes || []).length ? `<li><b>改版紀錄：</b>${R.changes.slice().reverse().map((x) => `${esc(x.d)}（${x.a === "dt" ? "當沖" : "短線"}）${esc(x.t)}`).join("；")}</li>` : ""}
       <li><b>當沖帳戶：</b>每天收盤後看「當沖」頁，只挑標示「推薦」的股票（過去條件相近的股票扣掉成本後，賺錢的機會超過一半、平均是賺的），依勝算排序：前 5 檔是<b>主單</b>（每檔約總資產的 1/5），後面最多 5 檔是<b>備選</b>。一律收盤價出場（賣出或買回）。沒有推薦的股票就整天空手。</li>
       <li><b>開盤前先預估、開盤後再調整：</b>開盤前只知道昨天的資料，所以先排好主單和備選。主單「先買」用開盤價買（開盤就漲停就放棄）；「先賣」掛平盤價——開在平盤以上就用開盤價成交，開低就繼續掛著，盤中漲回平盤以上才成交；開盤就漲停的不先賣（2026/11/25 起：漲停鎖住常常買不回，現股當沖買不回會違約交割，限空令期間也不能改成融券）。開盤後看到開盤價，主單有幾檔沒成交，就依序改下幾檔備選：備選買進限開盤價（盤中跌破開盤價才成交）、先賣限開盤價且不低於平盤（盤中漲過才成交）。短線帳戶也有備選：主單在下單時刻漲停買不到，就改買下一檔。</li>
       <li><b>短線帳戶：</b>每天收盤後依短線評價挑最多 5 檔還沒持有的（建議買優先，其次相對看好；同一級依跑贏大盤機率排序），每檔約總資產的 1/25，所以大約有 5 批輪流持有。買賣時機依「買賣時機」的實測結果自動選（目前是 <b>${KT[tm[0]]}買進、第 5 個交易日${KT[tm[1]]}賣出</b>）。持有中的股票短線評價變成「建議賣」，下一個交易日開盤提早賣出。</li>
@@ -2810,11 +2811,12 @@ async function vArena(tok) {
   const ftk = (x) => `<b>${esc(x.n)}</b><br><span class="muted small">${esc(x.d || x.dir || "")}</span>`;
   const psOf = (k) => k === "wt" ? ((WR && WR.p) || []) : k === "ft" ? ((FR && FR.p) || []) : R.p.filter((p) => p.kind === k);
   view.innerHTML = `<h1 class="grad">人格競賽</h1>
-  <p class="lead">當沖、短線、權證、期貨各有<b>三個個性不同的模擬交易員</b>，各 100 萬元，照自己固定的做法自動下單、互相比成績。三種典型是「<b>照模型、只做最有把握的幾檔</b>」「<b>追強勢</b>」「<b>買跌深</b>」，用來長期觀察哪一種做法在台股比較有效。權證組只買賣權證、期貨組只交易微型臺指期貨，做法和股票組對應，用來看「同一種想法換成有槓桿的商品」是加分還是扣分。和「機器人模擬」的兩個帳戶完全分開。</p>
+  <p class="lead">當沖、短線、權證、期貨各有<b>三個個性不同的模擬交易員</b>，各 100 萬元，照自己的做法自動下單、互相比成績，<b>目標是投資報酬率最高</b>：每個人格保留自己的典型做法，在這個做法裡持續找更賺錢的規則。三種典型是「<b>照模型、只做最有把握的幾檔</b>」「<b>追強勢</b>」「<b>買跌深</b>」，用來長期觀察哪一種做法在台股比較有效。權證組只買賣權證、期貨組只交易微型臺指期貨，做法和股票組對應，用來看「同一種想法換成有槓桿的商品」是加分還是扣分。和「機器人模擬」的兩個帳戶完全分開。</p>
   <div class="section filters"><div class="seg" id="artab"><button data-k="dt">當沖</button><button data-k="st">短線</button><button data-k="wt">權證</button><button data-k="ft">期貨</button></div></div>
   <div id="arbody"></div>
   <details class="card more-info section"><summary>比賽規則</summary><ul>
-    <li>每個人格的做法在開戶前就定好，<b>之後不為了成績改規則</b>，這樣比出來的結果才有參考價值。</li>
+    <li><b>以投資報酬率為目標持續優化</b>（2026/12/8 起）：每個人格保留自己的典型做法（照模型集中、追強勢、買跌深），在這個做法裡調整挑股條件、檔數、資金、持有天數、停損停利、進出場時機等。改規則前一定先用過去的資料回測（只用當時已知的資料、扣掉成本），<b>報酬明顯變好、最大回落沒有明顯變大</b>才上線，避免只是挑到運氣好的參數。</li>
+    <li>帳戶<b>不重設</b>、過去的成交不改寫；每次改規則都寫在該人格卡片的「改版紀錄」，改版前後的成績可以分開看。</li>
     <li>每週第一次更新時，每個人格會<b>自己整理上週的成績與心得</b>（賺賠情況、適合什麼行情、常沒成交的原因），寫在各自的卡片上。</li>
     <li>成交方式、費用、公平性和「機器人模擬」完全一樣：委託在收盤後決定、隔天開盤後不改；開盤價／收盤價用集合競價撮合，漲停買不到、跌停賣不掉；手續費 0.1425% × 6 折、證交稅 一般 0.3%／當沖 0.15%。</li>
     <li>只挑 20 天平均每天成交 1 億元以上、股價 10 元以上的股票，不買 ETF 與處置股。</li>
@@ -2846,6 +2848,7 @@ async function vArena(tok) {
         <h4 style="margin:14px 0 0">我的策略整理<span class="muted small">（每週自己整理一次）</span></h4>
         ${rv.length ? revHtml(rv[0]) : `<div class="ar-rev"><ul><li>我的做法：${esc(p.line)}。</li><li>${dayFull(p.start)} 開戶，第一週結束後會整理第一篇。</li></ul></div>`}
         <details class="more-info"><summary>我的規則</summary><ul>${p.rules.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>
+        ${(p.changes || []).length ? `<details class="more-info"><summary>改版紀錄（${p.changes.length}）</summary><ul>${p.changes.slice().reverse().map((x) => `<li><b>${esc(x.d)}</b>　${esc(x.t)}</li>`).join("")}</ul></details>` : ""}
         <details class="more-info"><summary>下一個交易日的委託（${p.pending.length}）</summary>${pend}</details>
         ${isDt || (isFt && p.mode === "dt") ? "" : `<details class="more-info"><summary>${isFt ? "目前部位" : "目前庫存"}（${p.pos.length}）</summary>${pos}</details>`}
         <details class="more-info"><summary>交易紀錄（${p.trades.length}）</summary>${trades}</details>

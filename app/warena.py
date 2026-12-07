@@ -8,7 +8,7 @@
 資料限制：權證只有每天收盤後的行情（收盤價、最後揭示買價／賣價、成交量），沒有開盤價與盤中價，
 所以只能做「收盤後決定、下一個交易日收盤成交、抱幾天」的短線，不能當沖。
 
-三個人格（各 100 萬，規則開戶前定好，之後不為了成績調參數；要改就記在研究筆記並註明日期）：
+三個人格（各 100 萬，規則開戶前定好；2026-12-08 起使用者要求以投資報酬率最高為目標持續優化——改規則要先回測驗證，記在研究筆記與下方 CHANGES，帳戶不重設）：
 - 選股家（模型派・集中，每天最多 3 檔）：短線評價看好、中期不是看淡的股票買認購；短線評價看淡、中期不是看好的買認售。
   依跑贏大盤機率排序（看好取最高、看淡取最低），每檔約總資產 1/15，抱 5 個交易日。
 - 追風者（動能派）：股票今天漲 4% 以上、收在高點附近、量是平常 2 倍 → 買認購；
@@ -39,6 +39,10 @@ STOP = -0.30
 MIN_DAYS = 60
 EXIT_DAYS = 20
 KEEP = 1500
+
+# 改版紀錄（2026-12-08 使用者要求「以獲得最佳投報率為主，持續優化」）：每次改某個人格的規則，在這裡加一筆
+# {"d": "YYYY-MM-DD", "t": "白話說明改了什麼、回測結果"}，網頁「改版紀錄」會顯示；帳戶不重設，改版前後成績分開看。
+CHANGES = {}
 
 P = [
     {"id": "wt_snipe", "kind": "wt", "name": "選股家", "style": "模型派・集中", "max": 3, "slots": 15, "hold": 5,
@@ -365,7 +369,7 @@ def summary(st):
         s = rb._stats(a, None)
         s["today_n"] = sum(1 for tr in a["trades"] if tr["out_day"] == st["last"])
         s["today_pnl"] = sum(tr["pnl"] for tr in a["trades"] if tr["out_day"] == st["last"])
-        out["p"].append({k: pp[k] for k in ("id", "kind", "name", "style", "max", "line", "rules")} | {
+        out["p"].append({k: pp[k] for k in ("id", "kind", "name", "style", "max", "line", "rules")} | {"changes": CHANGES.get(pp["id"], []),
             "start": a["start"], "stats": s, "pos": pos, "pending": pend, "rev": (st.get("rev") or {}).get(pp["id"], [])[::-1],
             "trades": a["trades"][-200:][::-1], "orders": a["orders"][-200:][::-1], "eq": a["eq"][-500:]})
     return out

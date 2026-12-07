@@ -27,6 +27,10 @@ import os
 
 from util import DB, RESULTS, is_etf, now_tw, read_json, write_json
 
+# 改版紀錄（2026-12-08 使用者要求「機器人以獲得最佳投報率為主，持續優化」）：每次改規則加一筆
+# {"a": "dt" 或 "st", "d": "YYYY-MM-DD", "t": "白話說明改了什麼、回測結果"}，網頁會顯示；帳戶不重設。
+CHANGES = []
+
 PATH = os.path.join(DB, "robot.json")
 INIT = 1_000_000
 FEE, DISC, FEE_MIN = 0.001425, 0.6, 20
@@ -441,7 +445,7 @@ def _stats(a, tx_last):
 
 
 def summary(st, D):
-    out = {"start": st["start"], "day": st["last"], "plan_day": st.get("plan_day"), "plan_note": st.get("plan_note"), "st_timing": st.get("st_timing"),
+    out = {"changes": CHANGES, "start": st["start"], "day": st["last"], "plan_day": st.get("plan_day"), "plan_note": st.get("plan_note"), "st_timing": st.get("st_timing"),
            "generated": now_tw().strftime("%Y-%m-%d %H:%M"), "acct": {}}
     for k, a in st["acct"].items():
         pos = []

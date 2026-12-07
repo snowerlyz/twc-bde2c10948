@@ -6,7 +6,7 @@
 不讀也不改 db/robot.json。撮合規則、費用、公平性（收盤後決定、隔天 9:00 後不改、雲端延遲不補單）
 直接沿用 robot.py 的函式，所以成績可以和機器人、彼此公平比較。
 
-六個人格（各 100 萬，規則在開戶前就定好，之後不為了成績調參數；要改就記在研究筆記並註明日期）：
+六個人格（各 100 萬，規則開戶前定好；2026-12-08 起使用者要求以投資報酬率最高為目標持續優化——改規則要先回測驗證，記在研究筆記與下方 CHANGES，帳戶不重設）：
 當沖（隔天開盤進場、收盤出場）
 - 狙擊手（模型派・集中）：當沖模型勝算最高、且扣成本勝算 ≥55%、平均每筆 ≥0.3% 的，每天最多 3 檔、每檔 1/3；沒達標就空手。
 - 追強者（動能派・只看價量）：今天漲 4% 以上、收盤接近最高價、成交量至少是平常 2 倍，依量增倍數挑最多 5 檔，隔天開盤買、收盤賣。
@@ -28,6 +28,10 @@ PATH = os.path.join(DB, "arena.json")
 MIN_VAL = 1e8        # 20 日平均成交金額至少 1 億（流動性）
 MIN_PX = 10.0
 KEEP = 1500
+
+# 改版紀錄（2026-12-08 使用者要求「以獲得最佳投報率為主，持續優化」）：每次改某個人格的規則，在這裡加一筆
+# {"d": "YYYY-MM-DD", "t": "白話說明改了什麼、回測結果"}，網頁「改版紀錄」會顯示；帳戶不重設，改版前後成績分開看。
+CHANGES = {}
 
 P = [
     {"id": "dt_snipe", "kind": "dt", "name": "狙擊手", "style": "模型派・集中", "max": 3, "slots": 3,
@@ -344,7 +348,7 @@ def summary(st):
         s["max_day"] = max([v for v in _per_day(a).values()] or [0])
         s["today_n"] = sum(1 for tr in a["trades"] if tr["out_day"] == st["last"])
         s["today_pnl"] = sum(tr["pnl"] for tr in a["trades"] if tr["out_day"] == st["last"])
-        out["p"].append({k: pp[k] for k in ("id", "kind", "name", "style", "max", "line", "rules")} | {
+        out["p"].append({k: pp[k] for k in ("id", "kind", "name", "style", "max", "line", "rules")} | {"changes": CHANGES.get(pp["id"], []),
             "start": a["start"], "stats": s, "pos": pos, "pending": pend, "rev": (st.get("rev") or {}).get(pp["id"], [])[::-1],
             "trades": a["trades"][-200:][::-1], "orders": a["orders"][-200:][::-1], "eq": a["eq"][-500:]})
     return out
