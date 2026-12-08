@@ -97,6 +97,9 @@ def _dt_open(o, s, t):
     if o["side"] == "B":
         if _limit_up(op, ref):
             return None, "開盤就漲停，買不到"
+        # 人格競賽「追強者」2026-12-08 起：跳空開高不追（機器人帳戶的委託沒有這個欄位，不受影響）
+        if o.get("no_gap_up") and not isnan(ref) and op > ref:
+            return None, "開盤高於昨天收盤（跳空開高），依規則不追"
         return (op, "09:00"), None
     if _limit_dn(op, ref) or (not isnan(ref) and op < ref):
         return None, "開盤在平盤以下，不能先賣"
