@@ -29,6 +29,7 @@ WATCH_MIN_CUT = 0.90     # 「相對看好／看淡」只在前（後）10% 以�
 RANK_LIQ = os.environ.get("TWC_RANK_LIQ") == "1"   # 研究開關：只在成交足夠的股票之間排名
 WATCH_LIQ = os.environ.get("TWC_WATCH_LIQ", "0") == "1"   # 相對模式改用「成交足夠的股票之間」的排名決定檔數
 GATE_NOETF = os.environ.get("TWC_GATE_NOETF") == "1"   # 研究開關：把關與顯示的準確度只算會列出評價的股票（排除 ETF），挑嚴格度不變
+SELL_LOWVOL = float(os.environ.get("TWC_SELL_LOWVOL") or 0)   # 研究開關：賣方排除近 20 天波動最低的這個比例（成交足夠的股票之間）
 RANK_GRP = os.environ.get("TWC_RANK_GRP") == "1"   # 研究開關：成交足夠的股票依近 20 天成交金額分大（前 10%）／中（10～40%）／小三組，各組內排名
 
 
@@ -62,6 +63,28 @@ def _choose(acc):
         if cs:
             return max(cs, key=lambda k: (acc[k], k)), "watch"
     return None, None
+
+
+def _lowvol(A_all, v20s, us, frac):
+    """研究用：每天成交足夠的股票中，近 20 天日報酬標準差最低 frac 的那些（只用當天以前的價格）。"""
+    us = set(us)
+    out = {}
+    vol = {}
+    for i, a in enumerate(A_all):
+        r = [float("nan")] + [(a[t] / a[t - 1] - 1) if (a[t - 1] == a[t - 1] and a[t] == a[t] and a[t - 1] > 0) else float("nan")
+                             for t in range(1, len(a))]
+        for u in us:
+            if u < 20 or v20s[i][u] < MIN_VAL:
+                continue
+            w = [x for x in r[u - 19:u + 1] if x == x]
+            if len(w) < 15:
+                continue
+            m = sum(w) / len(w)
+            vol.setdefault(u, []).append((math.sqrt(sum((x - m) ** 2 for x in w) / (len(w) - 1)), i))
+    for u, xs in vol.items():
+        xs.sort()
+        out[u] = {i for _, i in xs[:int(len(xs) * frac)]}
+    return out
 
 
 def build(D, A_all, res, stocks, tuning=None, live=None):
@@ -142,6 +165,7 @@ def build(D, A_all, res, stocks, tuning=None, live=None):
         # ---- 每天（結果已揭曉的）：每檔 (分數百分位, 報酬, 比加權指數多賺)
         #      L＝False：在全部股票之間排名（「建議」用）；True：只在成交足夠的股票之間排名（「相對」用）
         data = {False: {}, True: {}}
+        lowv = _lowvol(A_all, v20s, sorted(ph), SELL_LOWVOL) if SELL_LOWVOL else {}
         for u in sorted(ph):
             if u + h > last or isnan(tx[u]) or isnan(tx[u + h]) or tx[u] <= 0:
                 continue
@@ -155,7 +179,7 @@ def build(D, A_all, res, stocks, tuning=None, live=None):
                     if isnan(a0) or isnan(a1) or a0 <= 0:
                         continue
                     r = a1 / a0 - 1
-                    rows.append((p, r, r - bm, i in etf_i))
+                    rows.append((p, r, r - bm, i in etf_i, i in lowv.get(u, ())))
                 if len(rows) >= 200:
                     data[L][u] = rows
         if not WATCH_LIQ:
@@ -163,7 +187,7 @@ def build(D, A_all, res, stocks, tuning=None, live=None):
         known = sorted(data[False])
 
         def pick(rows, sd, c):
-            return [x for x in rows if (x[0] >= c if sd == "buy" else x[0] <= 1 - c)]
+            return [x for x in rows if (x[0] >= c if sd == "buy" else (x[0] <= 1 - c and not x[4]))]
 
         st = {}
         for L in (False, True):
