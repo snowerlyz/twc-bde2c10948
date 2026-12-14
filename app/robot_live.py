@@ -78,7 +78,7 @@ class Quotes:
                     a = _f((x.get("a") or "").split("_")[0])
                     last = (a + b) / 2 if a and b else (a or b)
                 out[c] = {"o": _f(x.get("o")), "h": _f(x.get("h")), "l": _f(x.get("l")), "last": last,
-                          "ref": _f(x.get("y")), "d": x.get("d"), "t": x.get("t")}
+                          "ref": _f(x.get("y")), "d": x.get("d"), "t": x.get("t"), "v": _f(x.get("v"))}
         return out
 
     def yahoo(self, codes, mkt):

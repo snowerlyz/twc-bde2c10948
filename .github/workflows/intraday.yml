@@ -30,12 +30,33 @@ jobs:
           TWC_DATA: ${{ runner.temp }}/twc
         run: |
           git config user.name "twc-bot"; git config user.email "twc-bot@users.noreply.github.com"
-          mkdir -p "$RUNNER_TEMP/live"
+          mkdir -p "$RUNNER_TEMP/live" "$RUNNER_TEMP/ticks"
+          # 盤中行情收集（2026-12-14 起試跑）：存到 ticks 分支，每天一個檔、保留歷史，日後回測盤中規則用
+          DAY=$(TZ=Asia/Taipei date +%Y%m%d); n=0
+          git fetch -q origin ticks:refs/remotes/origin/ticks -f 2>/dev/null || true
+          base=$(git rev-parse -q --verify refs/remotes/origin/ticks || true)
+          if [ -n "$base" ] && [ "$(git log -1 --format=%s "$base")" = "ticks $DAY" ]; then
+            git show "$base:$DAY.jsonl.gz" | gunzip > "$RUNNER_TEMP/ticks/$DAY.jsonl" || true   # 同一天重跑：接著原本的檔
+            base=$(git rev-parse -q --verify "$base^" || true)
+          fi
+          save_ticks() {
+            f="$RUNNER_TEMP/ticks/$DAY.jsonl"; [ -s "$f" ] || return 0
+            gzip -c "$f" > "$f.gz"; tb=$(git hash-object -w "$f.gz")
+            export GIT_INDEX_FILE="$RUNNER_TEMP/tidx"
+            if [ -n "$base" ]; then git read-tree "$base"; else git read-tree --empty; fi
+            git update-index --add --cacheinfo 100644,"$tb","$DAY.jsonl.gz"
+            tt=$(git write-tree); unset GIT_INDEX_FILE
+            tc=$(git commit-tree "$tt" ${base:+-p "$base"} -m "ticks $DAY")
+            git push -q -f origin "$tc:refs/heads/ticks" || echo "盤中行情推送失敗，下次再試"
+          }
           while true; do
             hm=$(TZ=Asia/Taipei date +%H%M)
             [ "$hm" -ge 1345 ] && { echo "已收盤，結束"; break; }
             git fetch -q origin data:refs/remotes/origin/data -f || true
             git show origin/data:db/robot.json > "$RUNNER_TEMP/robot.json" || break
+            git show origin/data:db/arena.json > "$RUNNER_TEMP/arena.json" 2>/dev/null || true
+            python app/tick_collect.py "$RUNNER_TEMP/ticks" "$RUNNER_TEMP/robot.json" "$RUNNER_TEMP/arena.json" || true
+            n=$((n+1)); [ $((n % 5)) -eq 0 ] && save_ticks
             if python app/robot_live.py "$RUNNER_TEMP/robot.json" "$RUNNER_TEMP/live/robot_live.json"; then
               blob=$(git hash-object -w "$RUNNER_TEMP/live/robot_live.json")
               tree=$(printf '100644 blob %s\trobot_live.json\n' "$blob" | git mktree)
@@ -45,3 +66,4 @@ jobs:
             fi
             sleep 120
           done
+          save_ticks
