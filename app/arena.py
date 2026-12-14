@@ -445,7 +445,7 @@ def _review(pp, a, D, wk, upto):
     miss = {}
     for o in a["orders"]:
         if o.get("fill_day", "") <= upto and _week(o.get("fill_day", "00000101")) == wk and o.get("st", "").startswith("沒有"):
-            k = o["st"].split("（")[-1].rstrip("）") if "（" in o["st"] else o["st"]
+            k = o["st"].split("（", 1)[1][:-1] if "（" in o["st"] and o["st"].endswith("）") else o["st"]
             miss[k] = miss.get(k, 0) + 1
     if miss:
         lines.append("這週沒成交：" + "、".join("%s %d 次" % kv for kv in sorted(miss.items(), key=lambda z: -z[1])) + "。")

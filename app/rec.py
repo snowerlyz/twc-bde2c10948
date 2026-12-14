@@ -30,6 +30,8 @@ RANK_LIQ = os.environ.get("TWC_RANK_LIQ") == "1"   # 研究開關：只在成交
 WATCH_LIQ = os.environ.get("TWC_WATCH_LIQ", "0") == "1"   # 相對模式改用「成交足夠的股票之間」的排名決定檔數
 GATE_NOETF = os.environ.get("TWC_GATE_NOETF") == "1"   # 研究開關：把關與顯示的準確度只算會列出評價的股票（排除 ETF），挑嚴格度不變
 SELL_LOWVOL = float(os.environ.get("TWC_SELL_LOWVOL") or 0)   # 研究開關：賣方排除近 20 天波動最低的這個比例（成交足夠的股票之間）
+SELL_XH = os.environ.get("TWC_SELL_XH") == "1"   # 研究開關：賣方要「較短一期」的排名也在後一半（中期←短期、長期←中期）
+XH = {"mid": "short", "long": "mid"}
 RANK_GRP = os.environ.get("TWC_RANK_GRP") == "1"   # 研究開關：成交足夠的股票依近 20 天成交金額分大（前 10%）／中（10～40%）／小三組，各組內排名
 
 
@@ -166,6 +168,16 @@ def build(D, A_all, res, stocks, tuning=None, live=None):
         #      L＝False：在全部股票之間排名（「建議」用）；True：只在成交足夠的股票之間排名（「相對」用）
         data = {False: {}, True: {}}
         lowv = _lowvol(A_all, v20s, sorted(ph), SELL_LOWVOL) if SELL_LOWVOL else {}
+        xbad = {}
+        if SELL_XH and hn in XH:
+            ph2 = pct_hist.get(XH[hn]) or {}
+            pb2 = (PB or {}).get(XH[hn], {}).get("pb") or {}
+            for u in ph2:
+                src = pb2.get(u) or ph2[u]
+                if pb2.get(u):
+                    order = sorted(src, key=lambda i: src[i])
+                    src = {i: (j + 1) / len(order) for j, i in enumerate(order)}
+                xbad[u] = {i for i, p in src.items() if p > 0.5}
         for u in sorted(ph):
             if u + h > last or isnan(tx[u]) or isnan(tx[u + h]) or tx[u] <= 0:
                 continue
@@ -179,7 +191,7 @@ def build(D, A_all, res, stocks, tuning=None, live=None):
                     if isnan(a0) or isnan(a1) or a0 <= 0:
                         continue
                     r = a1 / a0 - 1
-                    rows.append((p, r, r - bm, i in etf_i, i in lowv.get(u, ())))
+                    rows.append((p, r, r - bm, i in etf_i, i in lowv.get(u, ()) or i in xbad.get(u, ())))
                 if len(rows) >= 200:
                     data[L][u] = rows
         if not WATCH_LIQ:
