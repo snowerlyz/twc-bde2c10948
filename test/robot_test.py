@@ -54,7 +54,7 @@ def signals(T):
     pk = rnd.sample(codes, 8)
     dt = {"long": [{"c": c, "n": "股" + c, "ok": True, "score": 60 - j, "win": 0.6, "avg": 0.002, "why": ["測試"]} for j, c in enumerate(pk[:3])],
           "short": [{"c": c, "n": "股" + c, "ok": True, "score": 56 - j, "win": 0.55, "avg": 0.001} for j, c in enumerate(pk[3:8])]}
-    stocks = [{"c": c, "n": "股" + c, "ra": ("S" if c == pk[7] else ("b" if c in pk[:6] or int(c) % 2 == 0 else "N")) + "NN"} for c in codes]
+    stocks = [{"c": c, "n": "股" + c, "ind": "產業%d" % (int(c) % 8), "ra": ("S" if c == pk[7] else ("b" if c in pk[:6] or int(c) % 2 == 0 else "N")) + "NN"} for c in codes]
     res = {"_recs": {c: {"hs": {"short": {"pb": rnd.random()}}} for c in codes}}
     recs = {"h": {"short": {"timing": {"best": "close_open"}}}}
     return dt, stocks, res, recs
@@ -78,6 +78,13 @@ for T in range(1, NDAY + 1):
         ok = False
     if late and any(o["kind"] == "open" for o in out["acct"]["st"]["pending"]):
         print("雲端延遲到開盤後，不應產生開盤價委託")
+        ok = False
+    ind_n = {}
+    for o in out["acct"]["st"]["pending"]:
+        if o["side"] == "B":
+            ind_n[int(o["c"]) % 8] = ind_n.get(int(o["c"]) % 8, 0) + 1
+    if ind_n and max(ind_n.values()) > robot.ST_IND_MAX:
+        print("短線委託同一個產業超過上限", day, ind_n)
         ok = False
     for _ in range(2):          # 同一天重跑多次：結果要一樣（不能重複撮合）
         out2 = robot.run(D, res, stocks, dt, recs)
