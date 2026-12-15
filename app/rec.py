@@ -32,6 +32,7 @@ GATE_NOETF = os.environ.get("TWC_GATE_NOETF") == "1"   # 研究開關：把關�
 SELL_LOWVOL = float(os.environ.get("TWC_SELL_LOWVOL") or 0)   # 研究開關：賣方排除近 20 天波動最低的這個比例（成交足夠的股票之間）
 SELL_XH = os.environ.get("TWC_SELL_XH") == "1"   # 研究開關：賣方要「較短一期」的排名也在後一半（中期←短期、長期←中期）
 XH = {"mid": "short", "long": "mid"}
+TRAIL_DAYS = int(os.environ.get("TWC_TRAIL_DAYS") or 0) or ACC_DAYS   # 研究開關：挑嚴格度時回看幾個已揭曉交易日（把關的準確度仍固定看最近 60 天）
 RANK_GRP = os.environ.get("TWC_RANK_GRP") == "1"   # 研究開關：成交足夠的股票依近 20 天成交金額分大（前 10%）／中（10～40%）／小三組，各組內排名
 
 
@@ -215,7 +216,7 @@ def build(D, A_all, res, stocks, tuning=None, live=None):
                     st[(L, sd, c)] = dd
 
         def trail(t, sd, L=False):
-            tr = [u for u in known if t - h - ACC_DAYS < u <= t - h]
+            tr = [u for u in known if t - h - TRAIL_DAYS < u <= t - h]
             acc = {}
             if len(tr) >= 20:
                 for c in CUTS:
