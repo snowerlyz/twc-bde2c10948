@@ -23,6 +23,10 @@ NBIN = 10
 import os
 # 研究開關：額外條件（逗號列出 ivol、max、ind60、ind20、rmom、rmom60、rrev20、rear、fip、fipraw、pavg5、hi52），預設不開
 EXTRA = set(x for x in os.environ.get("TWC_PB_EXTRA", "").split(",") if x)
+# 2026-12-16 起（獨立審查後）：機率只由「綜合分數排名」決定，不再加「和大盤的連動、近 3 個月相對強弱、成交金額」。
+# 原因：加了這三類條件後，機率排名實際上變成按成交金額與 beta 排序（＝押大盤會漲），大盤下跌時排序是反的；
+# 同一批日子裡綜合分數的排名準確度比機率好（見研究筆記 12/16）。TWC_PB_SIMPLE=0 可還原舊做法（研究用）。
+SIMPLE = os.environ.get("TWC_PB_SIMPLE", "1") == "1"
 
 
 def available():
@@ -224,6 +228,8 @@ def build(D, A_all, pct_hist, v20, min_val, say=None):
             idx = np.fromiter(p.keys(), dtype=np.int64)
             pc = np.fromiter(p.values(), dtype=np.float64)
             X = np.c_[pc - 0.5, ext[t][idx]]
+            if SIMPLE:
+                X = (pc - 0.5)[:, None]
             if "pavg5" in EXTRA:
                 # 分數排名的 5 天平均（含今天）：每天的分數有雜訊，連續幾天都排前面的比較可信；預期越高越好
                 us = [u for u in range(t - 4, t + 1) if u in ph]
@@ -258,6 +264,9 @@ def build(D, A_all, pct_hist, v20, min_val, say=None):
                         f = {}
                         for name, y in (("b", yb), ("u", yu)):
                             w = _irls(Xs, y)
+                            if SIMPLE and name == "b" and w[1] < 1e-3:
+                                # 防呆：分數越高機率不可以越低（否則排序會整個顛倒）；沒有鑑別力時所有股票幾乎同一個機率
+                                w = np.array([np.log(min(0.99, max(0.01, y.mean())) / (1 - min(0.99, max(0.01, y.mean())))), 1e-3])
                             base = min(0.99, max(0.01, y.mean()))
                             f[name] = (w, np.log(base / (1 - base)), k)
                         zb = np.c_[np.ones(len(Xs)), Xs] @ f["b"][0]

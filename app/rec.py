@@ -24,10 +24,12 @@ ACC_FAIL = 0.55          # 低於 55% 不合格 → 不標「建議」，改標�
 ACC_DAYS = 60            # 看最近 60 個已揭曉的交易日
 ACC_MIN_N = 300          # 前瞻實測樣本（檔次）太少不下判斷
 CUTS = [0.70, 0.80, 0.90, 0.95, 0.98]   # 篩選嚴格度：分數排名百分位
+LIFT_MIN = float(os.environ.get("TWC_LIFT_MIN", "0.05"))   # 2026-12-16 起：要列「建議」，準確度還要比同期「隨便挑」（所有成交足夠股票跑贏／跑輸加權指數的比例）高 5 個百分點（只會更嚴，不放寬 55%／60%）
+RANK_PB = os.environ.get("TWC_RANK_PB") == "1"   # 研究開關：排序改回用機率模型（2026-12-16 前的做法）；預設直接用綜合分數排名
 CUT_MIN_N = 100          # 某種嚴格度在 60 天內至少要有這麼多檔次才評估
 WATCH_MIN_CUT = 0.90     # 「相對看好／看淡」只在前（後）10% 以內挑
 RANK_LIQ = os.environ.get("TWC_RANK_LIQ") == "1"   # 研究開關：只在成交足夠的股票之間排名
-WATCH_LIQ = os.environ.get("TWC_WATCH_LIQ", "0") == "1"   # 相對模式改用「成交足夠的股票之間」的排名決定檔數
+WATCH_LIQ = os.environ.get("TWC_WATCH_LIQ", "1") == "1"   # 2026-12-16 起預設開啟（清單才不會空）   # 相對模式改用「成交足夠的股票之間」的排名決定檔數
 GATE_NOETF = os.environ.get("TWC_GATE_NOETF") == "1"   # 研究開關：把關與顯示的準確度只算會列出評價的股票（排除 ETF），挑嚴格度不變
 SELL_LOWVOL = float(os.environ.get("TWC_SELL_LOWVOL") or 0)   # 研究開關：賣方排除近 20 天波動最低的這個比例（成交足夠的股票之間）
 SELL_XH = os.environ.get("TWC_SELL_XH") == "1"   # 研究開關：賣方要「較短一期」的排名也在後一半（中期←短期、長期←中期）
@@ -53,14 +55,17 @@ def _status(rate):
     return "合格" if rate >= ACC_PASS else ("警示" if rate >= ACC_FAIL else "不合格")
 
 
-def _choose(acc):
-    """依最近 60 天各嚴格度的準確度挑一種。回傳 (嚴格度, "ok"／"watch"／None)。"""
-    ok = [c for c in CUTS if acc.get(c, 0) >= ACC_PASS]
+def _choose(acc, base=None):
+    """依最近 60 天各嚴格度的準確度挑一種。回傳 (嚴格度, "ok"／"watch"／None)。
+    base＝同期隨便挑的比例；有給的話，「建議」還要比它高 LIFT_MIN。"""
+    def good(c, thr):
+        return acc.get(c, 0) >= thr and (base is None or acc[c] - base >= LIFT_MIN)
+    ok = [c for c in CUTS if good(c, ACC_PASS)]
     if ok:
         return ok[0], "ok"
     if acc:
         c = max(acc, key=lambda k: (acc[k], k))
-        if acc[c] >= ACC_FAIL:
+        if good(c, ACC_FAIL):
             return c, "ok"
         cs = [k for k in acc if k >= WATCH_MIN_CUT]
         if cs:
@@ -137,7 +142,7 @@ def build(D, A_all, res, stocks, tuning=None, live=None):
         ph = pct_hist.get(hn) or {}
         if not ph:
             continue
-        pbh = (PB or {}).get(hn, {}).get("pb") or {}
+        pbh = ((PB or {}).get(hn, {}).get("pb") or {}) if RANK_PB else {}
 
         def rank_of(u, liq=False):
             """第 u 天的排序依據：有機率就用機率的排名，沒有就用綜合分數的排名。
@@ -215,6 +220,13 @@ def build(D, A_all, res, stocks, tuning=None, live=None):
                         dd[u] = (good, len(xs), sum(x[2] for x in xs), sum(1 for x in xs if x[1] > 0), gn, len(xn))
                     st[(L, sd, c)] = dd
 
+        bs = {u: (sum(1 for x in data[False][u] if x[2] > 0), sum(1 for x in data[False][u] if x[2] < 0), len(data[False][u])) for u in known}
+
+        def base_of(ts, sd):
+            """同期「隨便挑」的比例：這些日子所有成交足夠股票跑贏（買方）／跑輸（賣方）加權指數的比例。"""
+            n = sum(bs[u][2] for u in ts)
+            return sum(bs[u][0 if sd == "buy" else 1] for u in ts) / n if n else None
+
         def trail(t, sd, L=False):
             tr = [u for u in known if t - h - TRAIL_DAYS < u <= t - h]
             acc = {}
@@ -237,8 +249,8 @@ def build(D, A_all, res, stocks, tuning=None, live=None):
         wr = {"buy": {}, "sell": {}}     # 每天「相對」清單（不論當天是建議或相對）之後的成績
         for sd in ("buy", "sell"):
             for t in known:
-                acc, _ = trail(t, sd)
-                c, kind = _choose(acc)
+                acc, tr_ = trail(t, sd)
+                c, kind = _choose(acc, base_of(tr_, sd))
                 if kind == "watch":
                     c, _ = watch_cut(t, sd)
                 if c is not None:
@@ -265,8 +277,10 @@ def build(D, A_all, res, stocks, tuning=None, live=None):
             rates = [x for x in ((r_60 if n_60 >= CUT_MIN_N else None), r_lv) if x is not None]
             rate = min(rates) if rates else None
             acc, tr = trail(last, sd)
-            c, kind = _choose(acc)
-            off = kind == "ok" and rate is not None and rate < ACC_FAIL
+            c, kind = _choose(acc, base_of(tr, sd))
+            b60, ball = base_of(known[-ACC_DAYS:], sd), base_of(known, sd)
+            low = kind == "ok" and rate is not None and b60 is not None and rate >= ACC_FAIL and rate - b60 < LIFT_MIN
+            off = kind == "ok" and rate is not None and (rate < ACC_FAIL or low)
             if off or kind == "watch":
                 cw, accw = watch_cut(last, sd)
                 if cw is not None:
@@ -295,7 +309,9 @@ def build(D, A_all, res, stocks, tuning=None, live=None):
                         "bt": None if r_60 is None else round(r_60, 4), "bt_n": n_60,
                         "bt_all": None if r_all is None else round(r_all, 4), "bt_all_n": n_all,
                         "live": None if r_lv is None else round(r_lv, 4), "live_n": lx.get("n") or 0,
-                        "status": _status(rate) if kind == "ok" or off else ("相對" if kind == "watch" else "資料不足"),
+                        "base": None if b60 is None else round(b60, 4), "base_all": None if ball is None else round(ball, 4),
+                        "lift_min": LIFT_MIN,
+                        "status": "沒贏過隨便挑" if low else _status(rate) if kind == "ok" or off else ("相對" if kind == "watch" else "資料不足"),
                         "off": off, "mode": {"ok": "建議", "watch": "相對"}.get(kind),
                         "cut": c, "trail": None if c is None or c not in acc else round(acc[c], 4),
                         "today": (round(td[6] / td[7], 4) if td and td[7] and td[0] == "ok" else None) if GATE_NOETF else
