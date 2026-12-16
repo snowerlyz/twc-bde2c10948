@@ -132,10 +132,11 @@ def _cands(pid, D, stocks, res):
             pb = (((rr.get(c) or {}).get("hs") or {}).get("short") or {}).get("pb")
             if pb is None:
                 continue
+            pr = (((rr.get(c) or {}).get("hs") or {}).get("short") or {}).get("p") or 0      # 2026-12-16：依綜合分數排名排序（機率四捨五入後常同分）
             if ra[0] in "Bb" and ra[1] not in "Ss" and not weak:
-                out.append(((0 if ra[0] == "B" else 1), -pb, c, "C", "短線%s，跑贏大盤機率 %.0f%%" % ("建議買" if ra[0] == "B" else "相對看好", pb * 100)))
+                out.append(((0 if ra[0] == "B" else 1), -pr, c, "C", "短線%s，跑贏大盤機率 %.0f%%" % ("建議買" if ra[0] == "B" else "相對看好", pb * 100)))
             elif ra[0] in "Ss" and ra[1] not in "Bb":
-                out.append(((0 if ra[0] == "S" else 1), pb, c, "P", "短線%s，跑贏大盤機率只有 %.0f%%" % ("建議賣" if ra[0] == "S" else "相對看淡", pb * 100)))
+                out.append(((0 if ra[0] == "S" else 1), pr, c, "P", "短線%s，跑贏大盤機率只有 %.0f%%" % ("建議賣" if ra[0] == "S" else "相對看淡", pb * 100)))
         out.sort()
         return [(k, x[2], x[3], x[4]) for k, x in enumerate(out)]
     for c in ar._universe(D):

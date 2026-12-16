@@ -358,7 +358,7 @@ def _plan_st(a, stocks, res, recs, made, day, eqv):
         if r.get("etf") or ra[0] not in "Bb" or r["c"] in held or r.get("rn"):
             continue
         hs = ((rr.get(r["c"]) or {}).get("hs") or {}).get("short") or {}
-        cand.append((0 if ra[0] == "B" else 1, -(hs.get("pb") or 0), r, hs))
+        cand.append((0 if ra[0] == "B" else 1, -(hs.get("p") or 0), r, hs))      # 2026-12-16：依綜合分數排名（p）排序；機率四捨五入後常常同分
     cand.sort(key=lambda x: (x[0], x[1]))
     # 同一個產業最多 ST_IND_MAX 檔，超過就由下一順位遞補；主單和備選一起算，所以不管改買哪一檔備選都不會超過
     cnt, pick = {}, []

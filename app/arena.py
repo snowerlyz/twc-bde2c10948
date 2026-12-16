@@ -170,7 +170,7 @@ def _pick_st(pid, D, A_of, stocks, res, held):
                 if m is None or bisect.bisect_right(ms, m) / len(ms) < mid_min:
                     continue
             pb = (((rr.get(r["c"]) or {}).get("hs") or {}).get("short") or {}).get("pb")
-            out.append((0 if ra[0] == "B" else 1, -(pb or 0), r["c"], r.get("n") or r["c"],
+            out.append((0 if ra[0] == "B" else 1, -((((rr.get(r["c"]) or {}).get("hs") or {}).get("short") or {}).get("p") or 0), r["c"], r.get("n") or r["c"],
                         "短線%s，跑贏大盤機率 %s" % ("建議買" if ra[0] == "B" else "相對看好", "—" if pb is None else "%.0f%%" % (pb * 100))))
         out.sort()
         return [x[2:] for x in out[:3]]
