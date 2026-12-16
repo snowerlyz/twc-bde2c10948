@@ -588,7 +588,7 @@ function gateLine(x, R) {
   const one = (sd, nm, wnm) => {
     const z = g[sd];
     if (!z || !z.mode) return `<div class="gl"><span class="gn">${nm}</span><span class="muted">資料不足，暫不評價</span></div>`;
-    if (z.mode === "相對") return `<div class="gl"><span class="gn">${wnm}</span><b class="num">${P(z.trail)}</b><span class="gs bad">${z.status === "沒贏過隨便挑" || (z.trail != null && z.trail >= 0.55) ? "沒有比隨便挑高 5 個百分點，不列建議" : "未達 55%，不列建議"}</span>${bs(z, sd)}</div>`;
+    if (z.mode === "相對") return `<div class="gl"><span class="gn">${wnm}</span><b class="num">${P(z.trail)}</b><span class="gs bad">${z.why_not || "未達 55%"}，不列建議</span>${bs(z, sd)}</div>`;
     const c = z.status === "合格" ? "ok" : z.status === "警示" ? "warn" : z.status === "不合格" ? "bad" : "na";
     return `<div class="gl"><span class="gn">${nm}</span><b class="num">${P(z.rate)}</b><span class="gs ${c}">${z.status}</span>${z.today != null ? `<span class="muted small">今天到期 ${P(z.today)}（${z.today_n} 檔）</span>` : ""}${bs(z, sd)}</div>`;
   };

@@ -280,7 +280,15 @@ def build(D, A_all, res, stocks, tuning=None, live=None):
             c, kind = _choose(acc, base_of(tr, sd))
             b60, ball = base_of(known[-ACC_DAYS:], sd), base_of(known, sd)
             low = kind == "ok" and rate is not None and b60 is not None and rate >= ACC_FAIL and rate - b60 < LIFT_MIN
-            off = kind == "ok" and rate is not None and (rate < ACC_FAIL or low)
+            # 2026-12-16：沒有實測準確度（最近 60 天「當時是建議」的檔次不到 100）時也不列「建議」
+            nodata = kind == "ok" and rate is None
+            off = kind == "ok" and (nodata or rate < ACC_FAIL or low)
+            # 不列「建議」的原因（給網頁照著顯示，不讓前端猜）
+            why_not = None
+            if kind == "watch":
+                why_not = "沒有比隨便挑高 5 個百分點" if _choose(acc)[1] == "ok" else "未達 55%"
+            elif off:
+                why_not = "實測樣本還不夠" if nodata else "沒有比隨便挑高 5 個百分點" if low else "照做的實測未達 55%"
             if off or kind == "watch":
                 cw, accw = watch_cut(last, sd)
                 if cw is not None:
@@ -310,7 +318,7 @@ def build(D, A_all, res, stocks, tuning=None, live=None):
                         "bt_all": None if r_all is None else round(r_all, 4), "bt_all_n": n_all,
                         "live": None if r_lv is None else round(r_lv, 4), "live_n": lx.get("n") or 0,
                         "base": None if b60 is None else round(b60, 4), "base_all": None if ball is None else round(ball, 4),
-                        "lift_min": LIFT_MIN,
+                        "lift_min": LIFT_MIN, "why_not": why_not,
                         "status": "沒贏過隨便挑" if low else _status(rate) if kind == "ok" or off else ("相對" if kind == "watch" else "資料不足"),
                         "off": off, "mode": {"ok": "建議", "watch": "相對"}.get(kind),
                         "cut": c, "trail": None if c is None or c not in acc else round(acc[c], 4),

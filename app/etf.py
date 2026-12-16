@@ -169,7 +169,7 @@ def build(D, A_all, pct_hist, v20s, stocks, live=None):
             rate = min(rates) if rates else None
             acc, tr = trail(last, sd)
             c, kd = R._choose(acc)
-            off = kd == "ok" and rate is not None and rate < R.ACC_FAIL
+            off = kd == "ok" and (rate is None or rate < R.ACC_FAIL)      # 2026-12-16：沒有實測準確度時也不列「建議」
             if off or kd == "watch":
                 cw, accw = watch_cut(last, sd)
                 if cw is not None:
@@ -194,6 +194,7 @@ def build(D, A_all, pct_hist, v20s, stocks, live=None):
                         "live": None if r_lv is None else round(r_lv, 4), "live_n": lx.get("n") or 0,
                         "status": R._status(rate) if kd == "ok" or off else ("相對" if kd == "watch" else "資料不足"),
                         "off": off, "mode": {"ok": "建議", "watch": "相對"}.get(kd),
+                        "why_not": (("實測樣本還不夠" if off and rate is None else "未達 55%") if kd == "watch" else None),
                         "cut": c, "trail": None if c is None or c not in acc else round(acc[c], 4),
                         "today": round(td[2] / td[3], 4) if td and td[3] and td[0] == "ok" else None,
                         "today_n": td[3] if td and td[0] == "ok" else 0,
