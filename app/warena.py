@@ -101,19 +101,6 @@ def _pick_w(wmap, u, typ):
     return ok[0] if ok else None
 
 
-def _mkt_weak(D, t, n):
-    """加權指數收盤在 n 日均線之下（n 為 None 時不檢查）。2026-12-11 起選股家用：大盤走弱時不買認購。"""
-    if not n:
-        return False
-    tx = (getattr(D, "mkt", None) or {}).get("taiex") or []
-    if t < n - 1 or t >= len(tx):
-        return False
-    w = tx[t - n + 1:t + 1]
-    if any(isnan(x) for x in w):
-        return False
-    return tx[t] < sum(w) / n
-
-
 def _cands(pid, D, stocks, res):
     """回傳 [(排序值, 股票代號, 'C'/'P', 理由)]，排序值小的優先。"""
     t = D.T - 1
@@ -123,7 +110,7 @@ def _cands(pid, D, stocks, res):
         al = getattr(D, "alerts", None) or {}
         disp = al.get("disp") or {}
         univ = set(ar._universe(D))
-        weak = _mkt_weak(D, t, PBY[pid].get("mkt_ma"))
+        weak = ar.mkt_weak(D, t, PBY[pid].get("mkt_ma"))
         for r in stocks or []:
             c = r["c"]
             if r.get("etf") or r.get("rn") or c in disp or c not in univ:

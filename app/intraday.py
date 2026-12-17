@@ -13,7 +13,8 @@
   以 LightGBM 學「隔天是哪一種型態」，用過去 120 個交易日訓練、每 5 天重新訓練（walk-forward）。
   把握規則：用最近 100 個已揭曉交易日、模型「當時」的預測檢查每一種型態：
   某型態機率達到門檻的股票，實際真的出現這個型態的比例，要比一般情況高 10 個百分點以上、而且是一般的 1.4 倍以上，
-  樣本也要夠（150 檔次以上），才會對這個型態下預測；達不到就寫「沒把握，不預測」。
+  樣本也要夠（150 檔次以上，而且分布在 20 個以上不同的交易日、單一天不超過三分之一——同一天的股票常常一起對或一起錯，
+  2026-12-17 起），才會對這個型態下預測；達不到就寫「沒把握，不預測」。
   實測（兩年 walk-forward）：「區間震盪」與「一路走低」有明顯把握，其他三種目前達不到，不預測。
 
 二、高點、低點範圍（以開盤價為基準）
@@ -29,6 +30,8 @@ TRAIN = 120
 REFIT = 5
 TRACK = 100
 MIN_N = 150
+MIN_DAYS = 20         # 這些樣本至少分布在幾個不同的交易日（2026-12-17 起）
+MAX_DAY_SHARE = 1 / 3  # 單一天最多占樣本的比例
 LIFT_ABS = 0.10       # 實際命中率至少比一般情況高 10 個百分點
 LIFT_REL = 1.4        # 而且是一般情況的 1.4 倍以上
 FEATS_RAW = ["atr10", "range", "ret1", "clv", "gap", "oc5"]
@@ -142,6 +145,7 @@ def run(D, FA, keys, val20, min_val, min_price, say=None):
     track = track[-TRACK:]
     P = np.concatenate([x[0] for x in track])
     Yt = np.concatenate([x[1] for x in track])
+    Dt = np.concatenate([np.full(len(x[1]), j) for j, x in enumerate(track)])
     am = P.argmax(1)
     rule = {}
     for k in range(5):
@@ -152,6 +156,9 @@ def run(D, FA, keys, val20, min_val, min_price, say=None):
             n = int(sel.sum())
             if n < MIN_N:
                 break
+            per = np.bincount(Dt[sel])
+            if (per > 0).sum() < MIN_DAYS or per.max() > n * MAX_DAY_SHARE:
+                continue
             prec = float(np.mean(Yt[sel] == k))
             if prec >= max(b + LIFT_ABS, b * LIFT_REL):
                 best = {"th": round(float(th), 3), "prec": round(prec, 4), "n": n, "base": round(b, 4),

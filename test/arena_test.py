@@ -53,7 +53,7 @@ def make_D(T):
     D.days, D.T, D.codes = days[:T], T, codes
     D.names = {c: "股" + c for c in codes}
     D.raw = {c: {k: x[:T] for k, x in s.items()} for c, s in raw.items()}
-    D.mkt = {"taiex": [20000 + 10 * t for t in range(T)]}
+    D.mkt = {"taiex": [20000 + 10 * t - (3000 if 120 <= t < 135 else 0) for t in range(T)]}
     return D
 
 
@@ -83,11 +83,21 @@ for T in range(1, NDAY + 1):
             if p["kind"] == "dt" and p["pending"]:
                 print("雲端延遲到開盤後，不應產生當沖委託", p["id"])
                 ok = False
+    if 120 <= T - 1 < 135:          # 大盤跌到 20 日均線之下：撿便宜不買新的，其他人照常
+        pv = [p for p in out["p"] if p["id"] == "st_value"][0]
+        if any(o["side"] == "B" for o in pv["pending"]):
+            print("大盤走弱時撿便宜不應該買新的", day)
+            ok = False
+    elif not late and 25 <= T - 1 < 120:
+        nv = globals().get("nv", 0) + sum(1 for p in out["p"] if p["id"] == "st_value" for o in p["pending"] if o["side"] == "B")
     out2 = arena.run(D, res, stocks, dt, A_all)
     if [p["stats"] for p in out2["p"]] != [p["stats"] for p in out["p"]]:
         print("重跑結果不同", day)
         ok = False
 
+if not nv:
+    print("大盤沒有走弱時撿便宜應該要有買單")
+    ok = False
 if os.path.exists(robot.PATH):
     print("人格競賽不應建立或改動機器人帳戶 robot.json")
     ok = False
