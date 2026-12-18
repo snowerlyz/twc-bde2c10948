@@ -684,6 +684,31 @@ def collect_warrants(d, snap_dir):
     log("權證：條款 %d 檔、行情 %d 檔、合併 %d 檔" % (len(terms), len(quotes), len(out)))
 
 
+def missing_prices(d):
+    """最新交易日（證交所已有行情）還缺哪些行情檔：上櫃或期貨。"""
+    return [p for p in ("tpex_px", "fut") if _need(p, d)]
+
+
+def retry_latest(d, prog, tries=3, wait=60):
+    """2026-12-18：櫃買中心連線被中斷一次，上櫃行情整天沒抓到，模擬帳戶把上櫃股票的委託當成「當天沒有交易」。
+    最新交易日的上櫃／期貨行情抓不到時，隔一分鐘重試，最多 3 次。"""
+    import time as _t
+    for k in range(tries):
+        miss = missing_prices(d)
+        if not miss:
+            return True
+        prog.set(msg="%s 的%s行情還沒抓到，%d 秒後重試" % (d, "、".join(miss), wait))
+        _t.sleep(wait)
+        for p in miss:
+            try:
+                write_json(part_path(p, d), fetch_part(p, d), gz=True)
+            except NoData:
+                pass
+            except Exception as e:
+                prog.error("重試 %s %s：%s" % (p, d, e))
+    return not missing_prices(d)
+
+
 def run_collect(prog, total_days=250, chip_days=120, quick_days=70, on_stage=None):
     """抓取資料。先抓最近 quick_days 天（讓工具能盡快可用），再往回補到 total_days 天。"""
     cal = load_calendar()
@@ -693,6 +718,8 @@ def run_collect(prog, total_days=250, chip_days=120, quick_days=70, on_stage=Non
     changed = collect_days(days_quick, DAY_PARTS, prog, cal)
     cal = load_calendar()
     latest = max([d for d in days_quick if os.path.exists(part_path("twse_px", d))], default=None)
+    if latest:
+        retry_latest(latest, prog)
     collect_months(days_all, prog)
     if latest:
         collect_snapshot(latest, prog)

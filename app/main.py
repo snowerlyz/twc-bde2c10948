@@ -97,6 +97,23 @@ def _release_lock():
         pass
 
 
+def _missing_otc(D):
+    """最新交易日證交所行情已有、上櫃行情檔卻不存在（抓取失敗）。"""
+    try:
+        from collector import part_path
+        d = D.days[-1]
+        return os.path.exists(part_path("twse_px", d)) and not os.path.exists(part_path("tpex_px", d))
+    except Exception:
+        return False
+
+
+def _keep_results(mod, name, summ):
+    """不結算時，照現有帳戶狀態寫出網頁資料（不改 db 裡的帳戶）。"""
+    st = read_json(mod.PATH, None)
+    if st:
+        write_json(os.path.join(RESULTS, name + ".json"), summ(st))
+
+
 def analyze(prog=None):
     # 每次分析都重新載入程式，更新程式檔後不必重開台股羅盤
     import importlib
@@ -200,18 +217,29 @@ def analyze(prog=None):
         write_json(os.path.join(RESULTS, "live.json"), live if live is not None else _pl.evaluate(D, A_all))
     except Exception as e:
         log("前瞻實測失敗：%s\n%s" % (e, traceback.format_exc()))
+    # 2026-12-18：最新交易日證交所行情有了、上櫃行情卻沒抓到時，股票帳戶（機器人、股票與權證人格）這次先不結算，
+    # 否則上櫃股票的委託會被當成「當天沒有交易」而永久記錯；等下一次更新抓齊再結算（期貨組不受影響）。
+    miss_otc = _missing_otc(D)
+    if miss_otc:
+        log("最新交易日 %s 的上櫃行情還沒抓到：機器人與股票、權證人格競賽這次先不結算，等下次更新" % D.days[-1])
     # 機器人模擬下單（當沖、短線各 100 萬；依評分自動下單，下一個交易日用開盤／收盤價撮合）
     try:
         import robot as _rb
         importlib.reload(_rb)
-        _rb.run(D, res, stocks, dt, recs)
+        if not miss_otc:
+            _rb.run(D, res, stocks, dt, recs)
+        else:
+            _keep_results(_rb, "robot", lambda st: _rb.summary(st, D))
     except Exception as e:
         log("機器人模擬下單失敗：%s\n%s" % (e, traceback.format_exc()))
     # 人格競賽（當沖、短線各三種交易人格；和機器人帳戶分開，db/arena.json）
     try:
         import arena as _ar
         importlib.reload(_ar)
-        _ar.run(D, res, stocks, dt, A_all)
+        if not miss_otc:
+            _ar.run(D, res, stocks, dt, A_all)
+        else:
+            _keep_results(_ar, "arena", _ar.summary)
     except Exception as e:
         log("人格競賽失敗：%s\n%s" % (e, traceback.format_exc()))
     by_code = {r["c"]: r for r in stocks}
@@ -244,7 +272,10 @@ def analyze(prog=None):
     try:
         import warena as _wa
         importlib.reload(_wa)
-        _wa.run(D, res, stocks, wmap)
+        if not miss_otc:
+            _wa.run(D, res, stocks, wmap)
+        else:
+            _keep_results(_wa, "warena", _wa.summary)
     except Exception as e:
         log("權證人格競賽失敗：%s\n%s" % (e, traceback.format_exc()))
     if prog:
