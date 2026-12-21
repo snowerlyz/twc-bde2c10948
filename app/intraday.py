@@ -20,6 +20,9 @@
 二、高點、低點範圍（以開盤價為基準）
   最高價比開盤高多少、最低價比開盤低多少，用分位數迴歸估 10%／50%／90% 位置（8 成機會落在範圍內），
   主要依據是這檔近 10 天的平均振幅；並公布過去 100 天的實際涵蓋率。
+  低點範圍另外依近期失準自動加寬（2026-12-21 起）：每天看剛揭曉那天的涵蓋率，每比 80% 少 10 個百分點，
+  範圍兩邊就各加寬 0.02 倍平均振幅、多了就收回，最少 0（只加寬、不縮窄）。369 天 walk-forward：低點涵蓋率
+  74.5%→80.6%、近 60 天 65.1%→80.0%；高點本來就在 80% 以上，加寬反而離 80% 更遠，所以只用在低點。
 
 需要 numpy 與 lightgbm；沒有時回傳 None，當沖頁不顯示這兩項。
 """
@@ -32,6 +35,7 @@ TRACK = 100
 MIN_N = 150
 MIN_DAYS = 20         # 這些樣本至少分布在幾個不同的交易日（2026-12-17 起）
 MAX_DAY_SHARE = 1 / 3  # 單一天最多占樣本的比例
+WIDEN = 0.2           # 低點範圍自動加寬：每天加 WIDEN×(80%−當天涵蓋率) 倍的平均振幅（＝少 10 個百分點加 0.02）
 LIFT_ABS = 0.10       # 實際命中率至少比一般情況高 10 個百分點
 LIFT_REL = 1.4        # 而且是一般情況的 1.4 倍以上
 FEATS_RAW = ["atr10", "range", "ret1", "clv", "gap", "oc5"]
@@ -179,6 +183,7 @@ def run(D, FA, keys, val20, min_val, min_price, say=None):
             out[("d", q)] = lgb.train(dict(Q_PARAMS, alpha=q), lgb.Dataset(Xs[m], ds[m]), 100)
         return out
     cov_u, cov_d, nq = 0, 0, 0
+    wd = 0.0                # 低點範圍目前加寬多少（單位＝近 10 天平均振幅），只用當天以前已揭曉的結果
     qm = None
     for t in range(last - TRACK, last):
         if t < start + TRAIN:
@@ -193,8 +198,10 @@ def run(D, FA, keys, val20, min_val, min_price, say=None):
         lo_u, hi_u = qm[("u", 0.1)].predict(X[mk]), qm[("u", 0.9)].predict(X[mk])
         lo_d, hi_d = qm[("d", 0.1)].predict(X[mk]), qm[("d", 0.9)].predict(X[mk])
         cov_u += int(np.sum((u[mk] >= lo_u) & (u[mk] <= hi_u)))
-        cov_d += int(np.sum((d[mk] >= lo_d) & (d[mk] <= hi_d)))
+        hit_d = (d[mk] >= lo_d - wd) & (d[mk] <= hi_d + wd)
+        cov_d += int(np.sum(hit_d))
         nq += int(mk.sum())
+        wd = max(0.0, wd + WIDEN * (0.8 - float(np.mean(hit_d))))
     qm = fit_q(last)
     idx, X, p, base = today
     a = atr[idx, last]
@@ -211,11 +218,11 @@ def run(D, FA, keys, val20, min_val, min_price, say=None):
             top = [fnames[f] for f in np.argsort(-cc)[:4] if cc[f] > 0][:2]
             sh = {"k": NAMES[k], "p": round(float(p[j, k]), 3), "prec": r["prec"], "base": r["base"], "f": top}
         up = sorted(max(0.0, float(qs[("u", q)][j]) * float(a[j])) for q in (0.1, 0.5, 0.9))
-        dn = sorted(max(0.0, float(qs[("d", q)][j]) * float(a[j])) for q in (0.1, 0.5, 0.9))
+        dn = sorted(max(0.0, (float(qs[("d", q)][j]) + w_) * float(a[j])) for q, w_ in ((0.1, -wd), (0.5, 0.0), (0.9, wd)))
         out[i] = {"sh": sh, "dist": [round(float(x), 3) for x in p[j]], "up": [round(x, 4) for x in up],
                   "dn": [round(x, 4) for x in dn]}
     summary = {"mret": None if np.isnan(mret[last]) else float(mret[last]), "rule": rule, "days": len(track), "names": NAMES,
-               "cov_up": round(cov_u / nq, 4) if nq else None, "cov_dn": round(cov_d / nq, 4) if nq else None,
+               "cov_up": round(cov_u / nq, 4) if nq else None, "cov_dn": round(cov_d / nq, 4) if nq else None, "wd_dn": round(wd, 4),
                "base_today": [round(float(x), 4) for x in base]}
     if say:
         say("當沖走勢型態：完成")
