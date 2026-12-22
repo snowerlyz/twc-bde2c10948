@@ -709,6 +709,37 @@ def retry_latest(d, prog, tries=3, wait=60):
     return not missing_prices(d)
 
 
+CHIP_WAIT_MIN = 60      # 雲端：當天三大法人還沒公布時最多等幾分鐘
+CHIP_WAIT_UNTIL = 19    # 台灣時間幾點以後就不等（之後的更新會再抓）
+
+
+def wait_chips(d, prog, step=300):
+    """2026-12-21、12-22：15:47 的雲端更新跑的時候證交所三大法人還沒公布，16:25、17:15 的備援排程又沒被觸發，
+    隔天的委託就用缺了上市法人資料的分數排出來。只在雲端、只等「今天」的資料：每 5 分鐘再抓一次，
+    最多等 CHIP_WAIT_MIN 分鐘、超過台灣時間 CHIP_WAIT_UNTIL 點就不等。"""
+    import time as _t
+    from util import now_tw, today_tw, ymd
+    if not os.environ.get("GITHUB_ACTIONS") or d != ymd(today_tw()):
+        return True
+    t0 = _t.time()
+    while True:
+        miss = [p for p in ("twse_ch", "tpex_ch") if _need(p, d)]
+        if not miss:
+            return True
+        if _t.time() - t0 >= CHIP_WAIT_MIN * 60 or now_tw().hour >= CHIP_WAIT_UNTIL:
+            log("%s 的%s還沒公布，先用現有資料（之後的更新會再抓）" % (d, "、".join(miss)))
+            return False
+        prog.set(msg="%s 的三大法人（%s）還沒公布，%d 秒後再抓" % (d, "、".join(miss), step))
+        _t.sleep(step)
+        for p in miss:
+            try:
+                write_json(part_path(p, d), fetch_part(p, d), gz=True)
+            except NoData:
+                pass
+            except Exception as e:
+                prog.error("重抓 %s %s：%s" % (p, d, e))
+
+
 def run_collect(prog, total_days=250, chip_days=120, quick_days=70, on_stage=None):
     """抓取資料。先抓最近 quick_days 天（讓工具能盡快可用），再往回補到 total_days 天。"""
     cal = load_calendar()
@@ -720,6 +751,7 @@ def run_collect(prog, total_days=250, chip_days=120, quick_days=70, on_stage=Non
     latest = max([d for d in days_quick if os.path.exists(part_path("twse_px", d))], default=None)
     if latest:
         retry_latest(latest, prog)
+        wait_chips(latest, prog)
     collect_months(days_all, prog)
     if latest:
         collect_snapshot(latest, prog)
